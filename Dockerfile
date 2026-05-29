@@ -1,14 +1,14 @@
-FROM golang:1.26
+FROM golang:1.26-alpine3.23
 
-RUN mkdir -p /home/app
+LABEL project="ascii-art-web"
 
-WORKDIR /home/app
+WORKDIR /app
 
 # pre-copy/cache go.mod for pre-downloading dependencies and only redownloading them in subsequent builds if they change
 COPY go.mod go.sum ./
 RUN go mod download
 
 COPY . .
-RUN go build -v -o /usr/local/bin/app ./...
+RUN go build -o ascii-art-web .
 
-CMD ["app"]
+CMD ["./ascii-art-web"]

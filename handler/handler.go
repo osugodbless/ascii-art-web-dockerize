@@ -2,6 +2,7 @@ package handler
 
 import (
 	"embed"
+	"fmt"
 	"html/template"
 	"net/http"
 	"strings"
@@ -13,6 +14,28 @@ var BannerFiles embed.FS
 type Config struct {
 	Text       string `json:"text"`
 	BannerName string `json:"banner"`
+}
+
+func (c *Config) Downloader(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	// Read the banner file
+	bannerLines, errB := ReadBanner(c.BannerName)
+	if errB != nil {
+		http.Error(w, "Not Found", http.StatusNotFound)
+		return
+	}
+
+	result := GenerateASCII(c, bannerLines)
+
+	// Set Headers
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Content-Disposition", "attachment; filename=ascii.txt")
+	w.Header().Set("Content-Length", fmt.Sprint(len(result)))
+	w.Write([]byte(result))
 }
 
 type AsciiPageData struct {

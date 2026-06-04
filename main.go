@@ -40,6 +40,7 @@ func main() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /home", app.HandleHomepage)
 	mux.HandleFunc("POST /ascii-art", app.HandleAscii)
+	mux.HandleFunc("/download", handler.Config.Downloader)
 
 	// Set up custom server configurations
 	server := &http.Server{

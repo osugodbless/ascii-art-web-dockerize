@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"bytes"
 	"embed"
 	"fmt"
 	"html/template"
@@ -16,30 +17,9 @@ type Config struct {
 	BannerName string `json:"banner"`
 }
 
-func (c *Config) Downloader(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
-		return
-	}
-
-	// Read the banner file
-	bannerLines, errB := ReadBanner(c.BannerName)
-	if errB != nil {
-		http.Error(w, "Not Found", http.StatusNotFound)
-		return
-	}
-
-	result := GenerateASCII(c, bannerLines)
-
-	// Set Headers
-	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.Header().Set("Content-Disposition", "attachment; filename=ascii.txt")
-	w.Header().Set("Content-Length", fmt.Sprint(len(result)))
-	w.Write([]byte(result))
-}
-
-type AsciiPageData struct {
-	Result string
+type PageData struct {
+	InputText string
+	Result    string
 }
 
 type Application struct {
@@ -53,12 +33,8 @@ func (app *Application) HandleHomepage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Execute template and handle error if any
-	err := app.Template.Execute(w, nil)
-	if err != nil {
-		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
-		return
-	}
+	// Execute template
+	renderTemplate(w, app.Template, &PageData{})
 }
 
 func (app *Application) HandleAscii(w http.ResponseWriter, r *http.Request) {
@@ -68,13 +44,75 @@ func (app *Application) HandleAscii(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	c, err := getConfigData(w, r)
+	if err != nil {
+		http.Error(w, "Bad Request", http.StatusBadRequest)
+		return
+	}
+
+	// Read the banner file
+	bannerLines, errB := ReadBanner(c.BannerName)
+	if errB != nil {
+		http.Error(w, "Not Found", http.StatusNotFound)
+		return
+	}
+
+	// Initialize a pointer to the response struct and generate the ascii art
+	res := &PageData{
+		InputText: c.Text,
+		Result:    GenerateASCII(c, bannerLines),
+	}
+
+	if res.Result != "" {
+		renderTemplate(w, app.Template, res)
+	}
+}
+
+func DownloadAscii(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	c, _ := getConfigData(w, r)
+
+	// Read the banner file
+	bannerLines, err := ReadBanner(c.BannerName)
+	if err != nil {
+		http.Error(w, "Not Found", http.StatusNotFound)
+		return
+	}
+
+	result := GenerateASCII(c, bannerLines)
+
+	// Set Headers
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Content-Disposition", "attachment; filename=ascii.txt")
+	w.Header().Set("Content-Length", fmt.Sprint(len(result)))
+	w.Write([]byte(result))
+}
+
+func renderTemplate(w http.ResponseWriter, tmpl *template.Template, p *PageData) {
+	// temporary buffer to hold template
+	var buf bytes.Buffer
+
+	err := tmpl.Execute(&buf, p)
+	if err != nil {
+		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		return
+	}
+
+	buf.WriteTo(w)
+}
+
+func getConfigData(w http.ResponseWriter, r *http.Request) (*Config, error) {
 	// Parse the HTML form data
 	err := r.ParseForm()
 
 	// Check for errors
 	if err != nil {
 		http.Error(w, "Bad Request", http.StatusBadRequest)
-		return
+		return nil, err
 	}
 
 	// Get the "text" and "banner" values
@@ -87,26 +125,7 @@ func (app *Application) HandleAscii(w http.ResponseWriter, r *http.Request) {
 		BannerName: banner,
 	}
 
-	// Read the banner file
-	bannerLines, errB := ReadBanner(c.BannerName)
-	if errB != nil {
-		http.Error(w, "Not Found", http.StatusNotFound)
-		return
-	}
-
-	// Initialize a pointer to the response struct
-	res := &AsciiPageData{}
-
-	// Generate the ascii art
-	res.Result = GenerateASCII(c, bannerLines)
-
-	if res.Result != "" {
-		err := app.Template.Execute(w, res)
-		if err != nil {
-			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
-			return
-		}
-	}
+	return c, nil
 }
 
 func ReadBanner(filename string) ([]string, error) {

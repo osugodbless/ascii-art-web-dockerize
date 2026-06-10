@@ -13,6 +13,8 @@ import (
 	"github.com/joho/godotenv"
 )
 
+var Test string
+
 func main() {
 	// Load .env file
 	err := godotenv.Load()
@@ -40,7 +42,7 @@ func main() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /home", app.HandleHomepage)
 	mux.HandleFunc("POST /ascii-art", app.HandleAscii)
-	mux.HandleFunc("/download", handler.Config.Downloader)
+	mux.HandleFunc("/download", handler.DownloadAscii)
 
 	// Set up custom server configurations
 	server := &http.Server{
